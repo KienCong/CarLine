@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Bảng Điều Khiển Xe Tự Hành</title>
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; background: #0f172a; color: white; text-align: center; margin-top: 30px; }
+    .card { background: #1e293b; width: 420px; margin: auto; padding: 30px; border-radius: 12px; box-shadow: 0 8px 20px rgba(0,0,0,0.5); }
+    .status { font-size: 1.1em; margin-bottom: 15px; color: #94a3b8; }
+    
+    /* Giao diện khung lịch sử dạng Terminal */
+    .log-container {
+      background: #0b1120;
+      height: 250px;
+      overflow-y: auto;
+      border-radius: 8px;
+      padding: 15px;
+      margin: 15px 0 25px 0;
+      text-align: left;
+      border: 1px solid #334155;
+      font-family: monospace; /* Font chữ máy tính cho ngầu */
+      font-size: 1.2em;
+    }
+    
+    .log-entry {
+      padding: 6px 0;
+      border-bottom: 1px dashed #1e293b;
+      color: #facc15; /* Màu vàng sáng */
+      display: flex;
+      align-items: center;
+    }
+    
+    .log-time {
+      color: #64748b; /* Màu xám mờ cho thời gian */
+      font-size: 0.85em;
+      margin-right: 12px;
+    }
+
+    .btn { padding: 15px 30px; font-size: 1.1em; border: none; border-radius: 8px; cursor: pointer; margin: 8px 0; font-weight: bold; color: white; width: 100%; transition: 0.2s; }
+    .btn-stop { background-color: #ef4444; }
+    .btn-stop:hover { background-color: #dc2626; }
+    .btn-run { background-color: #10b981; }
+    .btn-run:hover { background-color: #059669; }
+    .btn-clear { background-color: #475569; padding: 10px; font-size: 0.9em; margin-top: 0;}
+    .btn-clear:hover { background-color: #334155; }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h2>🚗 DASHBOARD</h2>
+    <div class="status">Server: <span id="connection-status" style="color: #ef4444;">Đang ngắt kết nối </span></div>
+
+    <div style="text-align: left; color: #cbd5e1; font-weight: bold; display: flex; justify-content: space-between; align-items: center;">
+      <span>Lịch sử di chuyển:</span>
+      <button class="btn btn-clear" onclick="clearLog()" style="width: auto;">🗑️ Xóa</button>
+    </div>
+    
+    <div id="log-box" class="log-container">
+      </div>
+
+    <button class="btn btn-stop" onclick="sendCmd('1')"> DỪNG KHẨN CẤP</button>
+    <button class="btn btn-run" onclick="sendCmd('0')"> TIẾP TỤC CHẠY</button>
+  </div>
+
+  <script>
+    // Nhớ đổi lại IP nếu bạn chạy trên điện thoại nhé, còn test trên lap thì cứ để 127.0.0.1
+    const server_ip = "127.0.0.1"; 
+    const ws_port = "8080";
+
+    const ws = new WebSocket(`ws://${server_ip}:${ws_port}`);
+
+    ws.onopen = () => {
+      document.getElementById("connection-status").innerText = "Đã kết nối ";
+      document.getElementById("connection-status").style.color = "#10b981";
+      addLog("Hệ thống", "Đã kết nối thành công tới Server!");
+    };
+
+    ws.onclose = () => {
+      document.getElementById("connection-status").innerText = "Đã ngắt kết nối ";
+      document.getElementById("connection-status").style.color = "#ef4444";
+      addLog("Hệ thống", "Mất kết nối với Server.");
+    };
+
+    // Hàm nhận dữ liệu hướng xe
+    ws.onmessage = (event) => {
+      const payload = event.data;
+      let text = "";
+      if (payload === "0") text = "⬆ ĐI THẲNG";
+      else if (payload === "1") text = " RẼ TRÁI";
+      else if (payload === "2") text = " RẼ PHẢI";
+
+      if(text !== "") {
+        addLog("Xe", text);
+      }
+    };
+
+    // Hàm gửi tín hiệu
+    function sendCmd(cmd) {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(cmd);
+        if (cmd === '1') addLog("Lệnh", " DỪNG KHẨN CẤP");
+        if (cmd === '0') addLog("Lệnh", " TIẾP TỤC CHẠY");
+      } else {
+        alert("Chưa kết nối được với Server!");
+      }
+    }
+
+    // ==========================================
+    // HÀM TẠO LỊCH SỬ LOG VÀ TỰ ĐỘNG CUỘN
+    // ==========================================
+    function addLog(source, message) {
+      const logBox = document.getElementById("log-box");
+      const entry = document.createElement("div");
+      entry.className = "log-entry";
+      
+      // Lấy thời gian hiện tại (VD: 14:05:12)
+      const now = new Date();
+      const timeString = now.toLocaleTimeString('vi-VN', { hour12: false });
+
+      // Định dạng màu chữ tùy theo người gửi (Xe hay Lệnh của mình)
+      let color = "#facc15"; // Mặc định vàng cho Xe
+      if (source === "Lệnh") color = "#38bdf8"; // Xanh dương cho nút bấm
+      if (source === "Hệ thống") color = "#94a3b8"; // Xám cho hệ thống
+
+      entry.innerHTML = `<span class="log-time">[${timeString}]</span> <span style="color: ${color}">${message}</span>`;
+      
+      logBox.appendChild(entry);
+      
+      // Tự động cuộn xuống dưới cùng để thấy lệnh mới nhất
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    // Hàm xóa trắng lịch sử
+    function clearLog() {
+      document.getElementById("log-box").innerHTML = "";
+    }
+  </script>
+</body>
+</html>
